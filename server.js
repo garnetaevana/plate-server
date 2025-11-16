@@ -2,17 +2,17 @@ import express from "express";
 import multer from "multer";
 import cors from "cors";
 import fs from "fs";
-import EasyOCR from "easyocr";
+import Tesseract from "tesseract.js";
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Folder upload
+// Folder uploads
 const uploadFolder = "uploads";
 if (!fs.existsSync(uploadFolder)) fs.mkdirSync(uploadFolder);
 
-// Setup multer untuk upload file
+// Multer config
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, uploadFolder),
   filename: (req, file, cb) =>
@@ -20,27 +20,19 @@ const storage = multer.diskStorage({
 });
 const upload = multer({ storage });
 
-// easyocr
-const reader = new EasyOCR({
-  languages: ["en"], // Plat nomor Indonesia cukup "en"
-});
-
-// ============================
-//        API OCR
-// ============================
+// ==================== OCR API ====================
 app.post("/readnumberplate", upload.single("image"), async (req, res) => {
   try {
     const filePath = req.file.path;
 
-    console.log("📸 Received Image:", filePath);
+    console.log("📸 Image received:", filePath);
 
-    const results = await reader.readText(filePath);
+    const result = await Tesseract.recognize(filePath, "eng");
 
-    let plate = "UNKNOWN";
+    let plate = result.data.text.replace(/\s+/g, "").toUpperCase();
 
-    if (results && results.length > 0) {
-      plate = results[0].text.replace(/\s+/g, "");
-    }
+    // fallback
+    if (!plate || plate.length < 4) plate = "UNKNOWN";
 
     res.json({
       status: "success",
@@ -50,15 +42,15 @@ app.post("/readnumberplate", upload.single("image"), async (req, res) => {
 
   } catch (err) {
     console.error(err);
-    res.status(500).json({ status: "error", message: err });
+    res.status(500).json({ status: "error", message: err.toString() });
   }
 });
 
-// Untuk menampilkan file upload
+// Serving uploaded images
 app.use("/uploads", express.static("uploads"));
 
 app.get("/", (req, res) => {
-  res.send("Plate Recognition Server Running");
+  res.send("Plate Recognition Server Running ✔");
 });
 
 const PORT = process.env.PORT || 10000;
